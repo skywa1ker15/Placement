@@ -5,7 +5,6 @@ import { dailyChallenge } from '../engine/daily';
 import { newGame, placePiece, type GameState, type MoveResult } from '../engine/game';
 import { recordGame, type GameSummary } from '../engine/progression';
 import { comboMultiplier } from '../engine/scoring';
-import { getShape } from '../engine/shapes';
 import { haptic } from '../platform/native';
 import { GameView } from '../render/gameView';
 import { getTheme } from '../render/themes';
@@ -98,8 +97,7 @@ export function GameScreen({ session, onExit, onSession }: {
     if (!result.ok) return null;
     gameRef.current = state;
     viewRef.current?.setGame(state, result);
-    const shapeSize = getShape(gameRef.current.tray[tray]?.shapeId ?? 'dot').cells.length;
-    audio.place(result.placed.length || shapeSize);
+    audio.place(result.placed.length);
     haptic(result.cleared.length ? 'medium' : 'light');
     const lines = result.rows.length + result.cols.length;
     if (lines) {

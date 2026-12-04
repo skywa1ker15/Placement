@@ -71,7 +71,7 @@ jobs:
             echo '```'
             echo "size_bytes: $(stat -c %s release/PLACEMENT.apk)"
             echo "sha256: $(sha256sum release/PLACEMENT.apk | cut -d' ' -f1)"
-            "$BT/aapt2" dump badging release/PLACEMENT.apk | grep -E "^(package|sdkVersion|targetSdkVersion|application-label|launchable-activity|native-code)" || true
+            "$BT/aapt2" dump badging release/PLACEMENT.apk | grep -E "^(package|minSdkVersion|sdkVersion|targetSdkVersion|application-label:|launchable-activity|native-code)" || true
             "$BT/apksigner" verify --verbose --print-certs release/PLACEMENT.apk | grep -E "Verifies|Verified using|Signer #1 certificate DN|Number of signers" || true
             echo '```'
           } | tee release/VERIFY.md
