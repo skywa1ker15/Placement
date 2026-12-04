@@ -18,9 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -40,12 +40,17 @@ jobs:
       - name: Production web build
         run: npm run build
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
@@ -56,13 +61,22 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Collect APK
+      - name: Collect & verify APK
         run: |
           mkdir -p release
           cp android/app/build/outputs/apk/debug/app-debug.apk release/PLACEMENT.apk
-          ls -l release/PLACEMENT.apk
-          sha256sum release/PLACEMENT.apk | tee release/PLACEMENT.apk.sha256
-          "$ANDROID_HOME"/build-tools/*/aapt2 dump badging release/PLACEMENT.apk | head -5 || true
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          {
+            echo "### Build verification"
+            echo '```'
+            echo "size_bytes: $(stat -c %s release/PLACEMENT.apk)"
+            echo "sha256: $(sha256sum release/PLACEMENT.apk | cut -d' ' -f1)"
+            "$BT/aapt2" dump badging release/PLACEMENT.apk | grep -E "^(package|sdkVersion|targetSdkVersion|application-label|launchable-activity|native-code)" || true
+            "$BT/apksigner" verify --verbose --print-certs release/PLACEMENT.apk | grep -E "Verifies|Verified using|Signer #1 certificate DN|Number of signers" || true
+            echo '```'
+          } | tee release/VERIFY.md
+          sha256sum release/PLACEMENT.apk > release/PLACEMENT.apk.sha256
+          test -s release/PLACEMENT.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -74,7 +88,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="apk-${GITHUB_REF_NAME//\//-}"
-          NOTES="Debug APK built from ${GITHUB_SHA} on ${GITHUB_REF_NAME}. Install by enabling 'Install unknown apps' on Android 8.0+ (API 26+)."
+          NOTES="$(printf 'Debug-signed APK built from %s on %s.\nInstall on Android 8.0+ (API 26+) after allowing \"Install unknown apps\".\n\n' "$GITHUB_SHA" "$GITHUB_REF_NAME"; cat release/VERIFY.md)"
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" release/PLACEMENT.apk release/PLACEMENT.apk.sha256 \
             --title "PLACEMENT APK (${GITHUB_REF_NAME})" --notes "$NOTES" --target "$GITHUB_SHA" --prerelease
